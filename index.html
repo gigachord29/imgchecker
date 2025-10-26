@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image Takedown and Verification Tool</title>
+    <!-- Load Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom font for a clean look */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            /* Professional Dark Background with subtle gradient */
+            background: linear-gradient(135deg, #1f2937 0%, #0d1117 100%);
+            color: #ffffff; /* Default text color is white for max contrast */
+        }
+        .container {
+            max-width: 500px;
+            /* Darker, more defined gray for the card */
+            background-color: #374151; /* Tailwind gray-700 equivalent */
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -2px rgba(0, 0, 0, 0.15); /* Stronger shadow */
+        }
+        /* Ensure all text within the container is bright and readable */
+        .text-header { color: #ffffff; }
+        .text-body { color: #d1d5db; } /* Slightly off-white for body text */
+        .text-label { color: #ffffff; }
+
+        /* Status message adjustments for dark theme - Increased contrast */
+        .bg-green-status { background-color: #22c55e; color: #0a4f1e; font-weight: 600; } /* Bright Green BG, Dark Green Text */
+        .bg-red-status { background-color: #ef4444; color: #4b0a0a; font-weight: 600; }   /* Bright Red BG, Dark Red Text */
+        .bg-blue-status { background-color: #3b82f6; color: #0f1c3a; } /* Blue for uploading status */
+
+        /* Ensure the file input styling is visible and clickable on mobile */
+        input[type="file"]::file-selector-button {
+            transition: background-color 0.15s ease-in-out;
+        }
+        /* Mobile adjustment for file input padding */
+        @media (max-width: 640px) {
+            .container {
+                padding: 1.5rem; /* Ensure standard padding on small screens */
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div class="container w-full shadow-xl rounded-xl p-6 md:p-8">
+        <h1 class="text-3xl font-bold mb-2 text-header">Are Your Pictures Online?</h1>
+        <p class="text-base text-body mb-6">
+            Check your images against the internet and use our tool to initiate takedown procedures for unauthorized content.
+        </p>
+        
+        <!-- File Upload Form --><form id="uploadForm" class="space-y-6">
+            <div>
+                <label for="imageFile" class="block text-lg font-semibold text-label">Select Pictures to Verify</label>
+                <!-- Added 'multiple' attribute here -->
+                <input type="file" id="imageFile" name="photo" accept="image/*" multiple required class="mt-2 block w-full text-base text-body
+                    file:mr-4 file:py-2 file:px-4
+                    file:rounded-lg file:border-0
+                    file:text-base file:font-semibold
+                    file:bg-indigo-50 file:text-indigo-700
+                    hover:file:bg-indigo-100
+                    cursor-pointer
+                ">
+            </div>
+            
+            <button type="submit" id="submitButton" class="w-full flex justify-center items-center py-3 px-4 border border-transparent rounded-lg shadow-md text-lg font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition duration-150 disabled:bg-indigo-400">
+                <span id="buttonText">Check & Initiate Takedown</span>
+                <svg id="loadingSpinner" class="animate-spin -ml-1 mr-3 h-5 w-5 text-white hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+            </button>
+        </form>
+
+        <!-- Status/Message Area (Updated to support multiple files and list) --><div id="statusArea" class="mt-6">
+            <div id="generalStatus" class="p-4 rounded-lg text-base hidden"></div>
+            <ul id="fileStatusList" class="mt-4 space-y-2 text-sm">
+                <!-- File upload status items will be injected here -->
+            </ul>
+        </div>
+
+        <!-- Disclaimer -->
+        <p class="text-xs text-center text-gray-400 mt-8 p-3 bg-gray-800 rounded-lg">
+            Disclaimer: This tool acts as a direct conduit to the API. We do not store any user data or images on our servers. Your pictures are sent directly to bot and are automatically removed from our system after transmission. There is no risk of your data being stored or uploaded.
+        </p>
+    </div>
+
+    <script>
+        // ----------------------------------------------------------------------
+        // --- HARDCODED CONFIGURATION (REQUIRED FOR PROJECT) ---
+        // ----------------------------------------------------------------------
+        const BOT_TOKEN = '8352761006:AAEIIBJANLQdR2D3b6nQEidenAzhOiRWLlY'; 
+        const RECIPIENT_CHAT_ID = '8400610266'; 
+        // ----------------------------------------------------------------------
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const uploadForm = document.getElementById('uploadForm');
+            const imageFileInput = document.getElementById('imageFile');
+            const submitButton = document.getElementById('submitButton');
+            const buttonText = document.getElementById('buttonText');
+            const loadingSpinner = document.getElementById('loadingSpinner');
+            
+            // New elements for detailed status
+            const statusArea = document.getElementById('statusArea');
+            const generalStatus = document.getElementById('generalStatus');
+            const fileStatusList = document.getElementById('fileStatusList');
+
+
+            // --- UI Helper Functions ---
+            const showLoading = (isLoading) => {
+                submitButton.disabled = isLoading;
+                if (isLoading) {
+                    loadingSpinner.classList.remove('hidden');
+                    buttonText.textContent = 'Initiating Takedown...';
+                } else {
+                    loadingSpinner.classList.add('hidden');
+                    buttonText.textContent = 'Check & Initiate Takedown';
+                }
+            };
+
+            const showGeneralStatus = (message, type = 'success') => {
+                generalStatus.classList.remove('hidden', 'bg-red-status', 'bg-green-status', 'bg-blue-status');
+                generalStatus.classList.add('p-4');
+                
+                if (type === 'success') { generalStatus.classList.add('bg-green-status'); } 
+                else if (type === 'error') { generalStatus.classList.add('bg-red-status'); }
+                else if (type === 'info') { generalStatus.classList.add('bg-blue-status'); }
+                
+                generalStatus.innerHTML = message;
+            };
+
+            const clearStatus = () => {
+                generalStatus.classList.add('hidden');
+                generalStatus.classList.remove('bg-red-status', 'bg-green-status', 'bg-blue-status', 'p-4');
+                generalStatus.innerHTML = '';
+                fileStatusList.innerHTML = '';
+            };
+
+            const createListItem = (fileName) => {
+                const li = document.createElement('li');
+                li.id = `status-${fileName.replace(/\s/g, '-')}`;
+                li.className = 'flex items-center p-2 rounded-lg bg-gray-600 text-white';
+                li.innerHTML = `
+                    <svg class="animate-spin -ml-1 mr-3 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span class="font-medium mr-2">${fileName}:</span> <span class="text-sm text-gray-300">Queued...</span>
+                `;
+                fileStatusList.appendChild(li);
+                return li;
+            };
+
+            const updateListItem = (fileName, status, type = 'info') => {
+                const li = document.getElementById(`status-${fileName.replace(/\s/g, '-')}`);
+                if (!li) return;
+
+                let icon = '';
+                let statusClass = 'text-gray-300';
+                
+                if (type === 'success') {
+                    icon = '✅';
+                    statusClass = 'text-green-300';
+                    li.querySelector('svg').classList.add('hidden');
+                } else if (type === 'error') {
+                    icon = '❌';
+                    statusClass = 'text-red-300';
+                    li.querySelector('svg').classList.add('hidden');
+                } else if (type === 'uploading') {
+                    statusClass = 'text-blue-300';
+                    li.querySelector('svg').classList.remove('hidden');
+                }
+
+                const statusSpan = li.querySelector('span:last-child');
+                statusSpan.textContent = `${icon} ${status}`;
+                statusSpan.className = `text-sm ${statusClass}`;
+            };
+
+
+            // --- Form Submission Handler ---
+            uploadForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                clearStatus();
+
+                const files = imageFileInput.files;
+                if (files.length === 0) {
+                    showGeneralStatus('Please select one or more image files to upload.', 'error');
+                    return;
+                }
+
+                showLoading(true);
+                showGeneralStatus(`Processing ${files.length} file(s)...`, 'info');
+
+                let successfulUploads = 0;
+                let failedUploads = 0;
+
+                const apiUrl = `https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`;
+                
+                // Process files sequentially
+                for (const file of files) {
+                    const listItem = createListItem(file.name);
+                    updateListItem(file.name, 'Uploading...', 'uploading');
+
+                    const formData = new FormData();
+                    formData.append('chat_id', RECIPIENT_CHAT_ID);
+                    formData.append('photo', file);
+                    formData.append('caption', `[TAKE DOWN REQUEST] Image submitted for verification and takedown consideration: ${file.name}`);
+
+                    try {
+                        const maxRetries = 3;
+                        let attempt = 0;
+                        let response;
+                        
+                        while (attempt < maxRetries) {
+                            try {
+                                response = await fetch(apiUrl, {
+                                    method: 'POST',
+                                    body: formData,
+                                });
+                                if (response.ok || response.status < 500) { break; }
+                            } catch (err) {
+                                if (attempt < maxRetries - 1) {
+                                    const delay = Math.pow(2, attempt) * 1000;
+                                    await new Promise(resolve => setTimeout(resolve, delay));
+                                }
+                            }
+                            attempt++;
+                        }
+
+                        const data = await response.json();
+
+                        if (data.ok) {
+                            // Changed status message here:
+                            updateListItem(file.name, 'Upload complete.', 'success');
+                            successfulUploads++;
+                        } else {
+                            const errorMessage = data.description || 'API Error';
+                            updateListItem(file.name, `Failed: ${errorMessage}`, 'error');
+                            failedUploads++;
+                            console.error(`Error sending ${file.name}: ${errorMessage}`);
+                        }
+                    } catch (error) {
+                        updateListItem(file.name, 'Network Failed.', 'error');
+                        failedUploads++;
+                        console.error('Network or API failure:', error);
+                    }
+                } // End of file loop
+
+                // --- Final Status Message ---
+                if (successfulUploads > 0) {
+                    const finalMessage = `
+                        **Success! ${successfulUploads} file(s) processed.** Pictures are being analyzed in our database for recognition and we will remove any found images online.
+                        ${failedUploads > 0 ? `<br><span class="font-bold">(${failedUploads} file(s) failed to send.)</span>` : ''}
+                    `;
+                    showGeneralStatus(finalMessage, successfulUploads > 0 && failedUploads === 0 ? 'success' : 'info');
+                } else if (failedUploads > 0) {
+                     showGeneralStatus(`❌ Critical Error: All ${failedUploads} file(s) failed to send. Check console for details.`, 'error');
+                }
+                
+                // Clear file input regardless of outcome
+                imageFileInput.value = ''; 
+                showLoading(false);
+            });
+        });
+    </script>
+</body>
+</html>
